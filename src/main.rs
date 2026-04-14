@@ -62,8 +62,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 async fn handle_connection(mut socket: TcpStream, server: Arc<Server>) -> Result<(), Box<dyn std::error::Error>> {
     println!("New client connected!");
+
+    
+    let (reader, mut writer) = socket.split();
+    let mut reader = BufReader::new(reader);
+    let mut line = String::new();
+
+    loop {
+        line.clear();
+        
+        let bytes_read = reader.read_line(&mut line).await?;
+        
+  
+        if bytes_read == 0 { break; }
+
+        
+        let parts: Vec<&str> = line.trim().split_whitespace().collect();
+        
+        
+        if parts.get(0) == Some(&"SET") && parts.len() == 3 {
+            let key = parts[1].to_string();
+            let val = parts[2].to_string();
+            server.handle_command(Command::Set(key, val));
+            writer.write_all(b"Stored successfully\n").await?;
+        } else {
+            writer.write_all(b"Unknown command or wrong arguments\n").await?;
+        }
+    }
+
     Ok(())
 }
